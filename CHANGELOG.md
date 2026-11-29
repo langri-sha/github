@@ -1,5 +1,11 @@
 # @langri-sha/github
 
+## 0.38.2
+
+### Patch Changes
+
+- 878bc92: Find projen generators in both Dagger link formats, so check.yml works for workspaces on Dagger beta.28 and beta.30.
+
 ## 0.38.1
 
 ### Patch Changes
