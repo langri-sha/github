@@ -238,7 +238,7 @@ jobs:
           generators=$(dagger generate -l --require-load -f link projen ci/projen)
 
           has_generator() {
-            grep -qE "[?&]generator=$1\$" <<< "$generators"
+            grep -qE "([?&]generator=|^dag\+generator://)$1\$" <<< "$generators"
           }
 
           if has_generator projen/synth && has_generator ci/projen; then
