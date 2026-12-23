@@ -19,9 +19,9 @@ on:
           modules pin, or `dagger-version`. The post-upgrade job first loads
           every module, so `dagger.lock` gains the refs an update moved. The
           other inputs then only pick the fixes: `eslint` and `prettier` call
-          `ci fix`, `vitest` calls `ci snapshots`, `projen` runs the `projen`
-          module's generator or `ci/projen`, `packages` the `ci/packages` one,
-          and `uv` the `uv` module's, one at a time. A workspace that lists
+          `ci fix`, `vitest` calls `ci snapshots`, and `projen` runs
+          `projen/synth`, `packages` `ci/packages` and `uv` the `uv` module's
+          generator. A workspace that lists
           `github.com/langri-sha/dagger/changesets` as `changesets` gets the
           merge base and the changed paths handed to the Dagger job first, and
           its post-upgrade job has the module write an empty change file. The
@@ -98,11 +98,8 @@ on:
       projen:
         description: >-
           Run projen checks. With `dagger`, the post-upgrade job synthesizes
-          with the `projen/synth` generator when the workspace installs
-          `github.com/langri-sha/dagger/projen` at v1.5.0 or later as `projen`,
-          and with `ci/projen` otherwise. A workspace that installs both skips
-          the latter with `skip = ["projen"]` under `[modules.ci.generate]`, or
-          the job fails, as it does when the workspace has neither.
+          with the `projen/synth` generator, so the workspace installs
+          `github.com/langri-sha/dagger/projen` at v1.5.0 or later as `projen`.
         type: boolean
         default: false
       uv:
@@ -113,10 +110,10 @@ on:
         description: >-
           Names of the workspace's own Dagger generators, one per line, such
           as `smoke` or `ci/packages`. With `dagger`, the post-upgrade job runs
-          each with `dagger generate -y`, in the order listed, after the
-          projen, packages and uv fixes and before the change files are
-          written, so what they regenerate gets one. Without `dagger`, nothing
-          runs.
+          them in the order listed, after the projen, packages and uv ones and
+          before the change files are written, so what they regenerate gets
+          one. It then runs all of them again, and fails when that fails or
+          changes anything. Without `dagger`, nothing runs.
         type: string
         default: ''
       vitest:
@@ -232,60 +229,15 @@ jobs:
         if: inputs.dagger && inputs.vitest
         run: dagger call -y ci snapshots
 
-      - name: Synthesize projen with Dagger
-        if: inputs.dagger && inputs.projen
-        run: |
-          generators=$(dagger generate -l --require-load -f link projen ci/projen)
-
-          has_generator() {
-            grep -qE "([?&]generator=|^dag\+generator://)$1\$" <<< "$generators"
-          }
-
-          if has_generator projen/synth && has_generator ci/projen; then
-            echo '::error::The workspace runs both projen/synth and ci/projen. Skip the latter with [modules.ci.generate] skip = ["projen"] in dagger.toml.'
-            exit 1
-          elif has_generator projen/synth; then
-            dagger generate -y projen
-          elif has_generator ci/projen; then
-            dagger generate -y ci/projen
-          else
-            echo '::error::The workspace has neither projen/synth nor ci/projen to synthesize projen with.'
-            exit 1
-          fi
-
-      - name: Sort and fix the package manifests with Dagger
-        if: inputs.dagger && inputs.packages
-        run: dagger generate -y ci/packages
-
-      - name: Refresh uv lockfiles with Dagger
-        if: inputs.dagger && inputs.uv
-        run: dagger generate -y uv
-
-      - name: Run the workspace generators with Dagger
-        if: inputs.dagger && inputs.generators != ''
-        env:
-          GENERATORS: ${{ inputs.generators }}
-        run: |
-          while IFS= read -r generator || [ -n "$generator" ]; do
-            generator=${generator#"${generator%%[![:space:]]*}"}
-            generator=${generator%"${generator##*[![:space:]]}"}
-            [ -z "$generator" ] && continue
-            case $generator in
-              -*)
-                echo "::error::The generator name '$generator' starts with a dash."
-                exit 1
-                ;;
-              *[[:space:]]*)
-                echo "::error::The generator name '$generator' contains whitespace; list one per line."
-                exit 1
-                ;;
-            esac
-            if [ -z "$(dagger generate -l --require-load -f link "$generator" </dev/null)" ]; then
-              echo "::error::The workspace has no generator named '$generator'."
-              exit 1
-            fi
-            dagger generate -y --require-load "$generator" </dev/null
-          done <<< "$GENERATORS"
+      - name: Run the generators with Dagger
+        if: inputs.dagger && (inputs.projen || inputs.packages || inputs.uv || inputs.generators != '')
+        uses: langri-sha/github/actions/generate@348657d3ef7b333cb87e337f91920be38de17408
+        with:
+          generators: |-
+            ${{ inputs.projen && 'projen/synth' || '' }}
+            ${{ inputs.packages && 'ci/packages' || '' }}
+            ${{ inputs.uv && 'uv' || '' }}
+            ${{ inputs.generators }}
 
       - name: Stage generated changes
         if: inputs.beachball && !inputs.dagger
