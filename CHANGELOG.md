@@ -1,5 +1,12 @@
 # @langri-sha/github
 
+## 0.39.0
+
+### Minor Changes
+
+- 5512e19: Fail the post-upgrade job in `check.yml` when its generators, or projen without Dagger, change or fail on their own output, and synthesize projen only with `projen/synth`
+- 348657d: Add `actions/generate`, which runs Dagger generators and fails when a second run fails or changes their output
+
 ## 0.38.2
 
 ### Patch Changes
