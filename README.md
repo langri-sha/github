@@ -55,8 +55,9 @@ what they regenerate gets one. It does nothing without `dagger`.
 
 The job runs all the generators a second time with
 [`actions/generate`](actions/generate/), and fails instead of committing output
-that they change or fail on. To show the trace link on commits and pull
-requests, see [`actions/posthog-trace-status`](actions/posthog-trace-status/).
+that they change or fail on. Without `dagger`, it synthesizes projen again. To
+show the trace link on commits and pull requests, see
+[`actions/posthog-trace-status`](actions/posthog-trace-status/).
 
 Set `dagger-scope: true` with the Dagger beta.28 engine or newer to limit PR
 checks. Install the [scope module] as `scope` in `dagger.toml` and add the rules
