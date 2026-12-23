@@ -194,6 +194,15 @@ jobs:
         if: inputs.projen && !inputs.dagger
         run: pnpm install --no-frozen-lockfile
 
+      - name: Check that synthesizing again changes nothing
+        if: inputs.projen && !inputs.dagger
+        run: |
+          git add --all
+          first=$(git write-tree)
+          pnpm projen
+          git add --all
+          git diff --cached --exit-code "$first"
+
       - name: Set up uv
         if: inputs.uv && !inputs.dagger
         uses: astral-sh/setup-uv@v10.4.2
