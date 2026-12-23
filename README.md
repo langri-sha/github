@@ -49,11 +49,14 @@ check inputs only choose which fixes the Renovate post-upgrade job applies. With
 the merge base and the changed paths. A workspace that lists the `changesets`
 module in `dagger.toml` gets the same, and its post-upgrade job writes an empty
 change file for Renovate's pull requests. `generators` lists the workspace's own
-Dagger generators, one name per line. The post-upgrade job runs each with
-`dagger generate -y`, in that order, after the projen, packages and uv fixes and
-before the change files, so what they regenerate gets one. It does nothing
-without `dagger`. To show the trace link on commits and pull requests, see
-[`actions/posthog-trace-status`](actions/posthog-trace-status/).
+Dagger generators, one name per line. The post-upgrade job runs them in that
+order, after the projen, packages and uv ones and before the change files, so
+what they regenerate gets one. It does nothing without `dagger`.
+
+The job runs all the generators a second time with
+[`actions/generate`](actions/generate/), and fails instead of committing output
+that they change or fail on. To show the trace link on commits and pull
+requests, see [`actions/posthog-trace-status`](actions/posthog-trace-status/).
 
 Set `dagger-scope: true` with the Dagger beta.28 engine or newer to limit PR
 checks. Install the [scope module] as `scope` in `dagger.toml` and add the rules
