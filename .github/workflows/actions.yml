@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/actions.yml
       - actions/dagger-version/**
+      - actions/generate/**
       - actions/github-release/**
       - actions/merge-base/**
       - actions/posthog-trace-status/**
@@ -14,6 +15,7 @@ on:
     paths:
       - .github/workflows/actions.yml
       - actions/dagger-version/**
+      - actions/generate/**
       - actions/github-release/**
       - actions/merge-base/**
       - actions/posthog-trace-status/**
@@ -59,6 +61,78 @@ jobs:
 
           if [[ "$OUTCOME" != "$expected_outcome" || "$ACTUAL" != "$EXPECTED" ]]; then
             echo "::error::Expected $expected_outcome with version '$EXPECTED', got $OUTCOME with version '$ACTUAL'."
+            exit 1
+          fi
+
+  generate:
+    name: Generate (${{ matrix.case.name }}, ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - v1.0.0-beta.32
+          - v1.0.0-beta.34
+        case:
+          - name: stable
+            generators: fixture/stable
+            files: growing.txt stable.txt
+            outcome: success
+          - name: growing
+            generators: |-
+              fixture/stable
+              fixture/growing
+            files: growing.txt stable.txt
+            outcome: failure
+          - name: crashing
+            generators: fixture/crashing
+            files: crashing.txt growing.txt
+            outcome: failure
+          - name: missing
+            generators: |-
+              fixture/stable
+              fixture/missing
+            files: growing.txt
+            outcome: failure
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Dagger
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: ${{ matrix.version }}
+
+      - name: Create workspace
+        run: |
+          cp -r actions/generate/fixture "$RUNNER_TEMP/workspace"
+          git -C "$RUNNER_TEMP/workspace" init --quiet
+          git -C "$RUNNER_TEMP/workspace" add --force growing.txt
+
+      - name: Generate
+        id: generate
+        continue-on-error: true
+        uses: ./actions/generate
+        with:
+          generators: ${{ matrix.case.generators }}
+          working-directory: ${{ runner.temp }}/workspace
+
+      - name: Check result
+        working-directory: ${{ runner.temp }}/workspace
+        env:
+          EXPECTED: ${{ matrix.case.outcome }} with ${{ matrix.case.files }}
+          OUTCOME: ${{ steps.generate.outcome }}
+        run: |
+          files=(*.txt)
+          actual="$OUTCOME with ${files[*]}"
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::Expected $EXPECTED, got $actual."
             exit 1
           fi
 

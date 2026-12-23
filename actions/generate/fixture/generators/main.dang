@@ -1,0 +1,26 @@
+type Fixture {
+  let source: Directory!
+
+  new(ws: Workspace!) {
+    self.source = ws.directory("/", include: ["*.txt"])
+    self
+  }
+
+  pub stable: Changeset! @generate {
+    source.withNewFile("stable.txt", "stable\n").changes(source)
+  }
+
+  pub growing: Changeset! @generate {
+    source
+      .withNewFile("growing.txt", source.file("growing.txt").contents + "more\n")
+      .changes(source)
+  }
+
+  pub crashing: Changeset! @generate {
+    if (source.entries.contains("crashing.txt")) {
+      raise "crashing.txt exists"
+    } else {
+      source.withNewFile("crashing.txt", "").changes(source)
+    }
+  }
+}
