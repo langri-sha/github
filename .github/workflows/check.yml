@@ -241,7 +241,7 @@ jobs:
 
       - name: Run the generators with Dagger
         if: inputs.dagger && (inputs.projen || inputs.packages || inputs.uv || inputs.generators != '')
-        uses: langri-sha/github/actions/generate@348657d3ef7b333cb87e337f91920be38de17408
+        uses: langri-sha/github/actions/generate@fa472f9d47046e4a2fd0fc615b44167dec775bb6
         with:
           generators: |-
             ${{ inputs.projen && 'projen/synth' || '' }}
