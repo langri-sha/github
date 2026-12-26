@@ -10,7 +10,7 @@ const project = new Project({
     homepage: 'https://github.com/langri-sha/github/#readme',
     license: 'MIT',
     licensed: true,
-    minNodeVersion: '24.22.1',
+    minNodeVersion: '26.15.0',
     repository: 'langri-sha/github',
 
     type: 'module',
