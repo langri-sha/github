@@ -286,6 +286,7 @@ jobs:
           fi
 
           dagger call -y beachball change --message "$TITLE" "${apply[@]}"
+          rm -r .merge-base
 
       - name: Find merge base for the Beachball check
         if: inputs.dagger && inputs.beachball
