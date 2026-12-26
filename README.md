@@ -59,7 +59,7 @@ that they change or fail on. Without `dagger`, it synthesizes projen again. To
 show the trace link on commits and pull requests, see
 [`actions/posthog-trace-status`](actions/posthog-trace-status/).
 
-Set `dagger-scope: true` with the Dagger beta.28 engine or newer to limit PR
+Set `dagger-scope: true` with the Dagger 1.0.0 engine or newer to limit PR
 checks. Install the [scope module] as `scope` in `dagger.toml` and add the rules
 in order. End with a catch-all that selects all checks.
 
