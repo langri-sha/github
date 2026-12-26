@@ -1,5 +1,13 @@
 # @langri-sha/github
 
+## 0.40.1
+
+### Patch Changes
+
+- bdba5da: Fix the post-upgrade job in `check.yml` for Beachball repositories that ignore `.merge-base`
+- 9f01a71: Fix the post-upgrade job in `check.yml` when an update moves a Dagger module's version
+- fa472f9: Accept a second run in `actions/generate` that only changes the workspace's `dagger.lock`
+
 ## 0.40.0
 
 ### Minor Changes
