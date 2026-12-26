@@ -50,8 +50,8 @@ on:
       dagger-scope:
         description: >-
           Scope Dagger checks on pull requests with the rules in the base
-          commit's dagger.toml. The full suite runs if the scope cannot be
-          resolved.
+          commit's dagger.toml. Needs Dagger 1.0.0 or newer. The full suite
+          runs if the scope cannot be resolved.
         type: boolean
         default: false
       dagger-scope-always:
@@ -610,7 +610,7 @@ jobs:
             always="${always:+$always,}changesets"
           fi
 
-          scope=$(dagger -m github.com/langri-sha/dagger/scope@v2.4.0 call resolve-merge \
+          scope=$(dagger -m github.com/langri-sha/dagger/scope@v2.9.1 call resolve-merge \
             --merge-sha="$GITHUB_SHA" --head-sha="$HEAD_SHA" --always="$always")
 
           jq -er '.summary' <<<"$scope" >> "$GITHUB_STEP_SUMMARY"
