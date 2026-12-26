@@ -54,7 +54,8 @@ out=.merge-base
 indexes=$(mktemp -d)
 trap 'rm -rf "$indexes"' EXIT
 cp "$(git rev-parse --git-path index)" "$indexes/worktree"
-GIT_INDEX_FILE=$indexes/worktree git add --all -- . ":(exclude,top)${out}"
+# Use a glob so Git does not see an ignored directory named literally.
+GIT_INDEX_FILE=$indexes/worktree git add --all -- . ":(exclude,top,glob)[.]${out#.}/**"
 GIT_INDEX_FILE=$indexes/change git read-tree "$head"
 {
   GIT_INDEX_FILE=$indexes/worktree git diff --cached --name-only --no-renames --diff-filter=D -z HEAD |
