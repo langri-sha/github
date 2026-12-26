@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - .github/workflows/actions.yml
+      - .github/workflows/check.yml
       - actions/dagger-version/**
       - actions/generate/**
       - actions/github-release/**
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/actions.yml
+      - .github/workflows/check.yml
       - actions/dagger-version/**
       - actions/generate/**
       - actions/github-release/**
@@ -21,6 +23,133 @@ on:
       - actions/posthog-trace-status/**
 
 jobs:
+  beachball-changes:
+    name: Beachball changes (${{ matrix.case.name }}, ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - v1.0.0-beta.32
+          - v1.0.0
+        case:
+          - name: changed-package
+            changes: packages/foo/index.js
+            comments: Update foo's "bar" to v2
+          - name: private-package
+            private: true
+            changes: packages/foo/index.js
+          - name: no-changed-package
+            changes: beachball.config.js
+          - name: existing-change-file
+            existing: Change foo
+            changes: packages/foo/index.js
+            comments: Change foo
+
+    env:
+      WORKSPACE: ${{ github.workspace }}/workspace
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          path: github
+          persist-credentials: false
+
+      - name: Checkout Beachball module
+        uses: actions/checkout@v7
+        with:
+          repository: langri-sha/dagger
+          ref: v2.9.0
+          path: dagger
+          persist-credentials: false
+
+      - name: Set up Dagger
+        uses: dagger/dagger-for-github@v8.4.1
+        with:
+          version: ${{ matrix.version }}
+
+      - name: Create workspace
+        env:
+          CHANGES: ${{ matrix.case.changes }}
+          EXISTING: ${{ matrix.case.existing }}
+          PRIVATE: ${{ matrix.case.private }}
+        run: |
+          cp -r dagger/beachball/testdata/workspace "$WORKSPACE"
+          mkdir "$WORKSPACE/beachball-module"
+          cp dagger/beachball/{main.dang,dagger-module.toml} "$WORKSPACE/beachball-module"
+          cd "$WORKSPACE"
+          printf '[modules.beachball]\nsource = "beachball-module"\n' > dagger.toml
+
+          if [[ $PRIVATE == true ]]; then
+            jq '.private = true' packages/foo/package.json > package.tmp
+            mv package.tmp packages/foo/package.json
+          fi
+
+          git init --quiet --initial-branch main
+          git config user.name fixture
+          git config user.email fixture@example.com
+          git add --all
+          git commit --quiet --message Base
+          git clone --quiet --bare . "$RUNNER_TEMP/origin.git"
+          git remote add origin "$RUNNER_TEMP/origin.git"
+
+          echo '// Changed' >> "$CHANGES"
+          if [[ -n $EXISTING ]]; then
+            mkdir change
+            jq -n --arg comment "$EXISTING" '{
+              type: "patch",
+              comment: $comment,
+              packageName: "foo",
+              email: "fixture@example.com",
+              dependentChangeType: "patch"
+            }' > change/foo.json
+          fi
+          git add --all
+          git commit --quiet --message Change
+
+      - name: Extract steps
+        run: |
+          extract() {
+            NAME=$1 yq --exit-status \
+              '.jobs["post-upgrade"].steps[] | select(.name == strenv(NAME)) | .run' \
+              github/.github/workflows/check.yml > "$RUNNER_TEMP/$2.sh"
+          }
+
+          extract 'Create Beachball changes with Dagger' create
+
+      - name: Find merge base
+        working-directory: ${{ env.WORKSPACE }}
+        run: |
+          env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_REF -u GITHUB_SHA \
+            ../github/actions/merge-base/merge-base.sh main
+
+      - name: Create Beachball changes
+        working-directory: ${{ env.WORKSPACE }}
+        env:
+          TITLE: Update foo's "bar" to v2
+        run: bash -eo pipefail "$RUNNER_TEMP/create.sh"
+
+      - name: Check result
+        working-directory: ${{ env.WORKSPACE }}
+        env:
+          EXPECTED: ${{ matrix.case.comments }}
+        run: |
+          shopt -s nullglob
+          files=(change/*.json)
+          actual=
+          if (( ${#files[@]} )); then
+            actual=$(jq -r .comment "${files[@]}")
+          fi
+
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::Expected change files with '$EXPECTED', got '$actual'."
+            exit 1
+          fi
+
   dagger-version:
     name: Dagger version (${{ matrix.fixture }})
     runs-on: ubuntu-latest
