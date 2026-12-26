@@ -1,5 +1,16 @@
 # @langri-sha/github
 
+## 0.40.0
+
+### Minor Changes
+
+- 17fec63: Fail the post-upgrade job in `check.yml` when a changed package still lacks a Beachball change file
+
+### Patch Changes
+
+- 730eb77: Write the Beachball change files of `check.yml`'s post-upgrade job on Dagger 1.0.0, too
+- 5bb6f72: Scope `check.yml`'s Dagger checks again on Dagger 1.0.0, which `dagger-scope` now needs. An older engine runs the full suite
+
 ## 0.39.0
 
 ### Minor Changes
