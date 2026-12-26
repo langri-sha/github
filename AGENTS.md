@@ -18,7 +18,7 @@ are versioned with Changesets.
 - `.github/workflows/workspace-release.yml` is this repository's release. It
   calls the local `./.github/workflows/packages.yml` on dispatch.
 - `.github/workflows/actions.yml` tests the actions named in its `paths` filter,
-  and `check.yml`'s Beachball change files step, which it reads from the
+  and `check.yml`'s Beachball change files steps, which it reads from the
   workflow by name. It runs only when their files change. The other actions have
   no tests.
 - `actions/<name>/action.yml` are composite actions.

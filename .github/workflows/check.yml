@@ -8,7 +8,8 @@ on:
           Run Beachball checks. With `dagger`, the Dagger job first hands the
           beachball module the merge base and the changed paths, and the
           post-upgrade job, after its fixes, has the module write change files
-          titled with the pull request's title. The workspace then installs
+          titled with the pull request's title, and fails when a changed
+          package still lacks one. The workspace then installs
           `github.com/langri-sha/dagger/beachball` as `beachball`.
         type: boolean
         default: false
@@ -285,6 +286,18 @@ jobs:
           fi
 
           dagger call -y beachball change --message "$TITLE" "${apply[@]}"
+
+      - name: Find merge base for the Beachball check
+        if: inputs.dagger && inputs.beachball
+        uses: langri-sha/github/actions/merge-base@683f011927eadcc5ed65f78d4596d2b29a670144
+
+      - name: Check Beachball changes with Dagger
+        if: inputs.dagger && inputs.beachball
+        run: |
+          if ! dagger check beachball/change-files; then
+            echo "::error::A changed package still lacks a Beachball change file, or Beachball's check couldn't run. Its output is above."
+            exit 1
+          fi
           rm -r .merge-base
 
       - name: Look for the Changesets module

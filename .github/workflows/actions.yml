@@ -48,6 +48,10 @@ jobs:
             existing: Change foo
             changes: packages/foo/index.js
             comments: Change foo
+          - name: missing-change-file
+            changes: packages/foo/index.js
+            skip-create: true
+            error: Change files are needed!
 
     env:
       WORKSPACE: ${{ github.workspace }}/workspace
@@ -120,6 +124,15 @@ jobs:
           }
 
           extract 'Create Beachball changes with Dagger' create
+          extract 'Check Beachball changes with Dagger' check
+
+          expected='Create Beachball changes with Dagger,Find merge base for the Beachball check,Check Beachball changes with Dagger'
+          actual=$(yq '.jobs["post-upgrade"].steps[].name' github/.github/workflows/check.yml |
+            grep --line-regexp --fixed-strings "${expected//,/$'\n'}" | paste --serial --delimiters ,)
+          if [[ $actual != "$expected" ]]; then
+            echo "::error::Expected check.yml's steps '$expected' in this order, got '$actual'."
+            exit 1
+          fi
 
       - name: Find merge base
         working-directory: ${{ env.WORKSPACE }}
@@ -128,10 +141,32 @@ jobs:
             ../github/actions/merge-base/merge-base.sh main
 
       - name: Create Beachball changes
+        if: ${{ !matrix.case.skip-create }}
         working-directory: ${{ env.WORKSPACE }}
         env:
           TITLE: Update foo's "bar" to v2
         run: bash -eo pipefail "$RUNNER_TEMP/create.sh"
+
+      - name: Find merge base again
+        working-directory: ${{ env.WORKSPACE }}
+        run: |
+          env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_REF -u GITHUB_SHA \
+            ../github/actions/merge-base/merge-base.sh main
+
+      - name: Check Beachball changes
+        working-directory: ${{ env.WORKSPACE }}
+        env:
+          ERROR: ${{ matrix.case.error }}
+        run: |
+          outcome=success
+          bash -eo pipefail "$RUNNER_TEMP/check.sh" > "$RUNNER_TEMP/check.log" 2>&1 || outcome=failure
+          sed 's/^::error::/Error: /' "$RUNNER_TEMP/check.log"
+
+          expected=$([[ -n $ERROR ]] && echo failure || echo success)
+          if [[ $outcome != "$expected" || $(< "$RUNNER_TEMP/check.log") != *"$ERROR"* ]]; then
+            echo "::error::Expected $expected with '$ERROR', got $outcome."
+            exit 1
+          fi
 
       - name: Check result
         working-directory: ${{ env.WORKSPACE }}
