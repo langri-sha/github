@@ -276,7 +276,15 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
-          dagger call -y beachball change --message "$TITLE"
+          # Since Dagger 1.0.0, calling a generator returns it without applying
+          # its changes, which its own `changeset` function does.
+          help=$(dagger call beachball change --help)
+          apply=()
+          if [[ $help == *$'\n  changeset '* ]]; then
+            apply=(changeset)
+          fi
+
+          dagger call -y beachball change --message "$TITLE" "${apply[@]}"
           rm -r .merge-base
 
       - name: Look for the Changesets module
