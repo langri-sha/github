@@ -1,7 +1,8 @@
 name: Generate
 description: |-
   Runs a workspace's Dagger generators, then runs them again on their own
-  output, and fails when the second run fails or changes anything. Output like
+  output, and fails when the second run fails or changes anything but the
+  workspace's `dagger.lock`, where Dagger records what it resolves. Output like
   that would fail its own checks once committed. Also fails when the workspace
   lacks one of the generators. Requires the `dagger` CLI.
 

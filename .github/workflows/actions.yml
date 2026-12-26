@@ -252,6 +252,24 @@ jobs:
               fixture/growing
             files: growing.txt stable.txt
             outcome: failure
+          - name: locking
+            generators: fixture/locking
+            files: growing.txt locking.txt
+            outcome: success
+            locked: registry.k8s.io/pause:3.10
+          - name: locking-tracked-lock-in-subdirectory
+            generators: fixture/locking
+            files: growing.txt locking.txt
+            outcome: success
+            locked: registry.k8s.io/pause:3.10
+            directory: nested
+            lock: '[["version","2"]]'
+          - name: locking-and-growing
+            generators: |-
+              fixture/locking
+              fixture/growing
+            files: growing.txt locking.txt
+            outcome: failure
           - name: crashing
             generators: fixture/crashing
             files: crashing.txt growing.txt
@@ -262,6 +280,10 @@ jobs:
               fixture/missing
             files: growing.txt
             outcome: failure
+
+    env:
+      REPOSITORY: ${{ github.workspace }}/repository
+      WORKSPACE: ${{ github.workspace }}/repository/${{ matrix.case.directory }}
 
     steps:
       - name: Checkout
@@ -275,10 +297,19 @@ jobs:
           version: ${{ matrix.version }}
 
       - name: Create workspace
+        env:
+          LOCK: ${{ matrix.case.lock }}
         run: |
-          cp -r actions/generate/fixture "$RUNNER_TEMP/workspace"
-          git -C "$RUNNER_TEMP/workspace" init --quiet
-          git -C "$RUNNER_TEMP/workspace" add --force growing.txt
+          mkdir -p "$WORKSPACE"
+          cp -r actions/generate/fixture/. "$WORKSPACE"
+          git -C "$REPOSITORY" init --quiet
+          git -C "$WORKSPACE" add --force growing.txt
+          if [[ -n $LOCK ]]; then
+            echo "$LOCK" > "$WORKSPACE/dagger.lock"
+            git -C "$WORKSPACE" add dagger.lock
+            git -C "$WORKSPACE" -c user.name=fixture -c user.email=fixture@example.com \
+              commit --quiet --message Lock
+          fi
 
       - name: Generate
         id: generate
@@ -286,10 +317,10 @@ jobs:
         uses: ./actions/generate
         with:
           generators: ${{ matrix.case.generators }}
-          working-directory: ${{ runner.temp }}/workspace
+          working-directory: ${{ env.WORKSPACE }}
 
       - name: Check result
-        working-directory: ${{ runner.temp }}/workspace
+        working-directory: ${{ env.WORKSPACE }}
         env:
           EXPECTED: ${{ matrix.case.outcome }} with ${{ matrix.case.files }}
           OUTCOME: ${{ steps.generate.outcome }}
@@ -298,6 +329,21 @@ jobs:
           actual="$OUTCOME with ${files[*]}"
           if [[ "$actual" != "$EXPECTED" ]]; then
             echo "::error::Expected $EXPECTED, got $actual."
+            exit 1
+          fi
+
+      - name: Check patch
+        if: matrix.case.locked
+        working-directory: ${{ env.REPOSITORY }}
+        env:
+          LOCKED: ${{ matrix.case.locked }}
+        run: |
+          yq --exit-status '.jobs["post-upgrade"].steps[] | select(.name == "Create patch") | .run' \
+            ../.github/workflows/check.yml > "$RUNNER_TEMP/create-patch.sh"
+          bash -e "$RUNNER_TEMP/create-patch.sh"
+
+          if ! grep --fixed-strings "+[\"\",\"oci-sha\",[\"$LOCKED\"]" .diff.patch; then
+            echo "::error::Expected the patch to pin $LOCKED in dagger.lock."
             exit 1
           fi
 

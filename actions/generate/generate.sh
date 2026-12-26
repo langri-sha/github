@@ -38,7 +38,8 @@ first=$(snapshot)
 generate || fail 'The generators fail on their own output.'
 second=$(snapshot)
 
-if [[ $first != "$second" ]]; then
-  git diff --stat "$first" "$second"
+# Dagger records what it resolves in dagger.lock. That includes what the second
+# run is the first to load, such as a module version the first run wrote.
+if ! git diff --stat --exit-code "$first" "$second" -- :/ ':(exclude)dagger.lock'; then
   fail 'The generators change their own output.'
 fi
