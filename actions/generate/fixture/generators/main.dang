@@ -2,7 +2,7 @@ type Fixture {
   let source: Directory!
 
   new(ws: Workspace!) {
-    self.source = ws.directory("/", include: ["*.txt"])
+    self.source = ws.directory(".", include: ["*.txt"])
     self
   }
 
@@ -13,6 +13,18 @@ type Fixture {
   pub growing: Changeset! @generate {
     source
       .withNewFile("growing.txt", source.file("growing.txt").contents + "more\n")
+      .changes(source)
+  }
+
+  pub locking: Changeset! @generate {
+    let image = if (source.entries.contains("locking.txt")) {
+      container.from("registry.k8s.io/pause:3.10").rootfs
+    } else {
+      directory.withNewFile("pause", "")
+    }
+
+    source
+      .withNewFile("locking.txt", toString(image.entries.contains("pause")))
       .changes(source)
   }
 
