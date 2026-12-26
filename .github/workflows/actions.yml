@@ -50,7 +50,7 @@ jobs:
             comments: Change foo
           - name: missing-change-file
             changes: packages/foo/index.js
-            skip-create: true
+            discard: true
             error: Change files are needed!
 
     env:
@@ -87,6 +87,7 @@ jobs:
           cp dagger/beachball/{main.dang,dagger-module.toml} "$WORKSPACE/beachball-module"
           cd "$WORKSPACE"
           printf '[modules.beachball]\nsource = "beachball-module"\n' > dagger.toml
+          printf '.*\n!/.gitignore\n' > .gitignore
 
           if [[ $PRIVATE == true ]]; then
             jq '.private = true' packages/foo/package.json > package.tmp
@@ -116,6 +117,7 @@ jobs:
           git commit --quiet --message Change
 
       - name: Extract steps
+        id: extract
         run: |
           extract() {
             NAME=$1 yq --exit-status \
@@ -134,24 +136,41 @@ jobs:
             exit 1
           fi
 
+          action=$(yq --exit-status \
+            '.jobs["post-upgrade"].steps[] | select(.name == "Find merge base for the Beachball check") | .uses' \
+            github/.github/workflows/check.yml)
+          echo "merge-base-ref=${action#langri-sha/github/actions/merge-base@}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout merge base action
+        uses: actions/checkout@v7
+        with:
+          repository: langri-sha/github
+          ref: ${{ steps.extract.outputs.merge-base-ref }}
+          path: merge-base-action
+          persist-credentials: false
+
       - name: Find merge base
         working-directory: ${{ env.WORKSPACE }}
         run: |
           env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_REF -u GITHUB_SHA \
-            ../github/actions/merge-base/merge-base.sh main
+            ../merge-base-action/actions/merge-base/merge-base.sh main
 
       - name: Create Beachball changes
-        if: ${{ !matrix.case.skip-create }}
         working-directory: ${{ env.WORKSPACE }}
         env:
           TITLE: Update foo's "bar" to v2
         run: bash -eo pipefail "$RUNNER_TEMP/create.sh"
 
+      - name: Discard Beachball changes
+        if: matrix.case.discard
+        working-directory: ${{ env.WORKSPACE }}
+        run: rm -r change
+
       - name: Find merge base again
         working-directory: ${{ env.WORKSPACE }}
         run: |
           env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_REF -u GITHUB_SHA \
-            ../github/actions/merge-base/merge-base.sh main
+            ../merge-base-action/actions/merge-base/merge-base.sh main
 
       - name: Check Beachball changes
         working-directory: ${{ env.WORKSPACE }}
