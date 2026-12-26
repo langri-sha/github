@@ -511,6 +511,10 @@ jobs:
           git -c user.name=local -c user.email=local@localhost commit --quiet --message 'Change locally'
           env -u GITHUB_ACTIONS -u GITHUB_OUTPUT -u GITHUB_REF -u GITHUB_SHA actions/merge-base/merge-base.sh
 
+      - name: Find merge base again with ignored output
+        if: matrix.case == 'complete'
+        uses: ./actions/merge-base
+
       - name: Check result
         env:
           SHA: ${{ steps.merge-base.outputs.sha }}
