@@ -176,12 +176,59 @@ jobs:
         with:
           run_install: false
 
+      - name: Resolve updated Node.js version
+        id: updated-node-version
+        if: inputs.projen && !inputs.dagger
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          OPEN_LOWER_BOUND = re.compile(r"^(>=?)\s*(\d+)(?:\.\d+){0,2}$")
+          path = "package.json"
+
+          try:
+              with open(path, encoding="utf-8") as file:
+                  data = json.load(file)
+          except (OSError, json.JSONDecodeError) as error:
+              print(f"::error::Could not read {path}: {error}")
+              sys.exit(1)
+
+          if not isinstance(data, dict):
+              print(f"::error::{path} must contain a JSON object")
+              sys.exit(1)
+
+          engines = data.get("engines")
+          if not isinstance(engines, dict) or not isinstance(engines.get("node"), str):
+              print(f"::error::{path} must declare engines.node as a non-empty string")
+              sys.exit(1)
+
+          value = engines["node"]
+          if any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch in "\u0085\u2028\u2029" for ch in value):
+              print(f"::error::{path} declares an invalid engines.node: {value!r}")
+              sys.exit(1)
+
+          raw = value.strip()
+          if not raw:
+              print(f"::error::{path} must declare engines.node as a non-empty string")
+              sys.exit(1)
+
+          match = OPEN_LOWER_BOUND.fullmatch(raw)
+          resolved = f"{raw} < {int(match.group(2)) + 1}" if match else raw
+          print(f"Resolved Node.js version {resolved} from {path}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"version={resolved}", file=output)
+          PY
+
       - name: Set up updated Node.js
         if: inputs.projen && !inputs.dagger
         uses: actions/setup-node@v7
         with:
           cache: pnpm
-          node-version-file: package.json
+          node-version: ${{ steps.updated-node-version.outputs.version }}
 
       - name: Install updated dependencies
         if: inputs.projen && !inputs.dagger

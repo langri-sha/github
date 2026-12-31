@@ -11,6 +11,7 @@ on:
       - actions/generate/**
       - actions/github-release/**
       - actions/merge-base/**
+      - actions/pnpm/**
       - actions/posthog-trace-status/**
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - actions/generate/**
       - actions/github-release/**
       - actions/merge-base/**
+      - actions/pnpm/**
       - actions/posthog-trace-status/**
 
 jobs:
@@ -560,6 +562,154 @@ jobs:
           if ! git -c core.quotePath=false diff --name-status --no-renames -z "$sha" "$change" |
             cmp - .merge-base/changes; then
             echo '::error::Expected .merge-base/changes to match the diff from the full history.'
+            exit 1
+          fi
+
+  node-version:
+    name: Node.js version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test version resolution cases
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+
+          script = os.path.abspath("actions/pnpm/node-version.py")
+
+          valid_cases = [
+              (">= 24.22.1", ">= 24.22.1 < 25"),
+              (">= 26.15.1", ">= 26.15.1 < 27"),
+              ("> 26.0.0", "> 26.0.0 < 27"),
+              (">=26", ">=26 < 27"),
+              (">=24.22.1", ">=24.22.1 < 25"),
+              ("  >= 26.15.1  ", ">= 26.15.1 < 27"),
+              (">= 24.22.1 < 25", ">= 24.22.1 < 25"),
+              ("^26.15.1", "^26.15.1"),
+              ("~26.15.1", "~26.15.1"),
+              ("26.x", "26.x"),
+              ("26.15.1", "26.15.1"),
+              ("24 || 26", "24 || 26"),
+          ]
+
+          invalid_payloads = [
+              ("missing-engines", json.dumps({})),
+              ("missing-node", json.dumps({"engines": {}})),
+              ("empty-node", json.dumps({"engines": {"node": "   "}})),
+              ("non-string-node", json.dumps({"engines": {"node": 26}})),
+              ("newline-node", json.dumps({"engines": {"node": ">= 26.15.1\nversion=18"}})),
+              ("control-char-node", json.dumps({"engines": {"node": ">= 26.15.1\r"}})),
+              ("non-object-json", json.dumps(["not-an-object"])),
+              ("invalid-json", "{not valid json"),
+          ]
+
+          base_env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
+
+          with tempfile.TemporaryDirectory() as tmp:
+              for index, (declared, expected) in enumerate(valid_cases):
+                  pkg = os.path.join(tmp, f"valid-{index}.json")
+                  with open(pkg, "w", encoding="utf-8") as file:
+                      json.dump({"engines": {"node": declared}}, file)
+
+                  result = subprocess.run(
+                      [sys.executable, script, pkg],
+                      env=base_env,
+                      capture_output=True,
+                      text=True,
+                  )
+                  assert result.returncode == 0, f"{declared!r} failed: {result.stdout}{result.stderr}"
+                  assert result.stdout.strip() == expected, (
+                      f"{declared!r}: expected {expected!r}, got {result.stdout.strip()!r}"
+                  )
+
+                  output_file = os.path.join(tmp, f"output-{index}")
+                  output_env = {**base_env, "GITHUB_OUTPUT": output_file}
+                  out_result = subprocess.run(
+                      [sys.executable, script, pkg],
+                      env=output_env,
+                      capture_output=True,
+                      text=True,
+                  )
+                  assert out_result.returncode == 0, f"{declared!r} (GITHUB_OUTPUT) failed"
+                  with open(output_file, encoding="utf-8") as file:
+                      assert file.read() == f"version={expected}\n"
+
+              for name, payload in invalid_payloads:
+                  pkg = os.path.join(tmp, f"invalid-{name}.json")
+                  with open(pkg, "w", encoding="utf-8") as file:
+                      file.write(payload)
+
+                  result = subprocess.run(
+                      [sys.executable, script, pkg],
+                      env=base_env,
+                      capture_output=True,
+                      text=True,
+                  )
+                  assert result.returncode != 0, f"{name} unexpectedly succeeded"
+                  assert "::error::" in result.stdout, f"{name} missing ::error:: annotation"
+
+              missing_result = subprocess.run(
+                  [sys.executable, script, os.path.join(tmp, "does-not-exist.json")],
+                  env=base_env,
+                  capture_output=True,
+                  text=True,
+              )
+              assert missing_result.returncode != 0, "missing file unexpectedly succeeded"
+              assert "::error::" in missing_result.stdout, "missing file lacked ::error:: annotation"
+          PY
+
+      - name: Write open Node 24 package.json fixture
+        run: |
+          printf '{"engines":{"node":">= 24.22.1"}}\n' > "$RUNNER_TEMP/node24.json"
+
+      - name: Resolve Node 24 range
+        id: node
+        run: python3 actions/pnpm/node-version.py "$RUNNER_TEMP/node24.json"
+
+      - name: Check resolved Node 24 range
+        env:
+          ACTUAL: ${{ steps.node.outputs.version }}
+        run: |
+          if [[ "$ACTUAL" != '>= 24.22.1 < 25' ]]; then
+            echo "::error::Expected '>= 24.22.1 < 25', got '$ACTUAL'."
+            exit 1
+          fi
+
+      - name: Set up resolved Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+
+      - name: Verify Node.js stays on major 24
+        run: |
+          actual=$(node -v)
+          if [[ "$actual" != v24.* ]]; then
+            echo "::error::Expected Node.js v24.x, got '$actual'."
+            exit 1
+          fi
+
+      - name: Verify missing file fails
+        id: missing
+        continue-on-error: true
+        run: python3 actions/pnpm/node-version.py "$RUNNER_TEMP/does-not-exist.json"
+
+      - name: Check missing-file failure
+        env:
+          OUTCOME: ${{ steps.missing.outcome }}
+        run: |
+          if [[ "$OUTCOME" != failure ]]; then
+            echo "::error::Expected failure for missing package.json, got '$OUTCOME'."
             exit 1
           fi
 
