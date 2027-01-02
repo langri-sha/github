@@ -1,5 +1,12 @@
 # @langri-sha/github
 
+## 0.40.2
+
+### Patch Changes
+
+- e828405: Remove .merge-base before staging uncommitted changes
+- be98164: Allow consecutive merge-base lookups when Git ignores the generated `.merge-base` directory.
+
 ## 0.40.1
 
 ### Patch Changes
