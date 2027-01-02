@@ -48,14 +48,14 @@ fi
 
 cd "$(git rev-parse --show-toplevel)"
 out=.merge-base
+rm -rf "$out"
 
 # The change is its head's tree with the uncommitted changes on top, put
 # together in scratch indexes so the checkout's own index stays as it is.
 indexes=$(mktemp -d)
 trap 'rm -rf "$indexes"' EXIT
 cp "$(git rev-parse --git-path index)" "$indexes/worktree"
-# Use a glob so Git does not see an ignored directory named literally.
-GIT_INDEX_FILE=$indexes/worktree git add --all -- . ":(exclude,top,glob)[.]${out#.}/**"
+GIT_INDEX_FILE=$indexes/worktree git add --all -- .
 GIT_INDEX_FILE=$indexes/change git read-tree "$head"
 {
   GIT_INDEX_FILE=$indexes/worktree git diff --cached --name-only --no-renames --diff-filter=D -z HEAD |
